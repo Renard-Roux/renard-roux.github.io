@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#111827">
+    <meta name="description" content="Local encryption tool">
+    <title>Local Encryption Tool</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" type="image/jpg" href="icon.jpg">
+</head>
+
+<body>
+    <div class="app-shell">
+        <header class="topbar">
+            <div>
+                <p class="eyebrow">PRIVATE · LOCAL · SIMPLE</p>
+                <h1>Local Encryption Tool</h1>
+            </div>
+        </header>
+
+        <main id="step0" class="panel">
+            <div class="step-heading">
+                <span class="step-number">01</span>
+                <div>
+                    <p class="eyebrow">CONNECTION SETUP</p>
+                    <h2>Set up your conversation</h2>
+                    <p class="muted">Exchange the required codes with your contact to establish a secure session.</p>
+                </div>
+            </div>
+
+            <section class="field-group">
+                <label for="Aoutput">Your code</label>
+                <div id="Aoutput" class="output-box code-box" tabindex="0" aria-label="Your code A"></div>
+                <button type="button" class="button button-secondary" onclick="copyA()">Copy my code</button>
+            </section>
+
+            <section class="field-group">
+                <label for="Binput">Code of the other user</label>
+                <textarea id="Binput" class="large-field code-box" rows="3" placeholder="Paste the code received from your contact here..." spellcheck="false"></textarea>
+            </section>
+
+            <section class="field-group">
+                <label for="passwordInput">Password</label>
+                <div class="password-wrap">
+                    <input id="passwordInput" name="passwordInput" type="password" autocomplete="new-password" placeholder="Enter your password">
+                    <button type="button" id="passwordToggle" class="text-button" onclick="togglePassword()" aria-label="Show or hide password">Show</button>
+                </div>
+            </section>
+
+            <section class="field-group">
+                <label for="nameInput">Contact name <!--<span class="optional">(optional)</span>--></label>
+                <input id="nameInput" type="text" placeholder="e.g. Alex" autocomplete="off">
+            </section>
+
+            <div class="actions">
+                <button type="button" class="button button-primary" onclick="step1()">Continue <span aria-hidden="true">→</span></button>
+            </div>
+        </main>
+
+        <main id="step1_2" class="panel" style="display:none">
+            <div class="step-heading">
+                <span class="step-number">02</span>
+                <div>
+                    <p class="eyebrow">SECRET MESSAGES</p>
+                    <h2>Set up your secret messages</h2>
+                    <p class="muted">If you are forced to give your password, you can give a fake password that will send a secret message to your new contact</p>
+                    <p id="newContact" class="warning-message" role="alert" aria-live="assertive"></p>
+                </div>
+            </div>
+
+            <div class="actions" id="buttonPlus">
+                <button type="button" class="button button-primary" onclick="plus()">Add a new secret message<span aria-hidden="true">+</span></button>
+            </div>
+
+            <div class="actions">
+                <button type="button" class="button button-primary" onclick="step1_2()">Next Step <span aria-hidden="true">→</span></button>
+            </div>
+        </main>
+
+        <main id="step1" class="panel" style="display:none">
+            <div class="step-heading">
+                <span class="step-number">03</span>
+                <div>
+                    <p class="eyebrow">IDENTITY CHECK</p>
+                    <p id="knownContact" class="info-message" role="alert" aria-live="assertive"></p>
+                </div>
+            </div>
+
+            <section class="field-group">
+                <label for="signatureOutput">My signature</label>
+                <div id="signatureOutput" class="output-box code-box" tabindex="0"></div>
+                <button type="button" class="button button-secondary" onclick="copySignature()">Copy my signature</button>
+            </section>
+
+            <div id="unknownContact" class="field-group" style="display:none">
+                <label for="signatureInput">Their signature</label>
+                <textarea id="signatureInput" class="large-field code-box" rows="3" placeholder="Paste your contact's signature here..." spellcheck="false"></textarea>
+            </div>
+
+            <div class="actions">
+                <button type="button" class="button button-primary" onclick="step2()">Continue <span aria-hidden="true">→</span></button>
+            </div>
+        </main>
+
+        <main id="step2" class="panel" style="display:none">
+            <div class="step-heading">
+                <span class="step-number">04</span>
+                <div>
+                    <p class="eyebrow">SECURE MESSAGING</p>
+                    <h2>Your private session</h2>
+                    <p class="muted">Encrypt a message or decrypt one received from your contact.</p>
+                </div>
+            </div>
+
+            <section class="session-code">
+                <span class="session-label">Code de la session</span>
+                <div id="sessionCodeOutput" class="session-value">—</div>
+            </section>
+
+            <div id="encrypt" class="mode-panel">
+                <div class="mode-header">
+                    <div>
+                        <p class="eyebrow">OUTGOING MESSAGE</p>
+                        <h3>Encrypt</h3>
+                    </div>
+                    <button type="button" class="button button-quiet" onclick="goToDecrypt()">Go to decrypt <span aria-hidden="true">↗</span></button>
+                </div>
+
+                <div class="field-group">
+                    <label for="textInput">Message to encrypt</label>
+                    <textarea id="textInput" class="message-field" rows="7" placeholder="Write your message here..." spellcheck="true"></textarea>
+                    <p class="field-hint">You can use multiple lines and special characters.</p>
+                    <button type="button" class="button button-primary" onclick="selectFile()">Or choose a file</button>
+                </div>
+
+                <div class="actions">
+                    <button type="button" class="button button-primary" onclick="stepEncrypt()">Encrypt message</button>
+                </div>
+
+                <div class="field-group">
+                    <label for="cryptedTextOutput">Encrypted message</label>
+                    <div id="cryptedTextOutput" class="output-box result-box code-box" tabindex="0" aria-live="polite"></div>
+                    <button type="button" class="button button-secondary" onclick="copyCryptedText()">Copy encrypted message</button>
+                </div>
+            </div>
+
+            <div id="decrypt" class="mode-panel" style="display:none">
+                <div class="mode-header">
+                    <div>
+                        <p class="eyebrow">INCOMING MESSAGE</p>
+                        <h3>Decrypt</h3>
+                    </div>
+                    <button type="button" class="button button-quiet" onclick="goToEncrypt()">Go to encrypt <span aria-hidden="true">↗</span></button>
+                </div>
+
+                <div class="field-group">
+                    <label for="cryptedTextInput">Encrypted message received</label>
+                    <textarea id="cryptedTextInput" class="message-field code-box" rows="6" placeholder="Paste the encrypted message here..." spellcheck="false"></textarea>
+                </div>
+
+                <div class="actions">
+                    <button type="button" class="button button-primary" onclick="stepDecrypt()">Decrypt message</button><br>
+                    <button type="button" class="button button-primary" onclick="stepDecrypt(true)">Decrypt image</button>
+                </div>
+
+                <p id="signatureError" class="error-message" role="alert" aria-live="assertive"></p>
+
+                <div class="field-group">
+                    <label for="textOutput" id="timeoutOutput">Decrypted message</label>
+                    <div id="textOutput" class="output-box result-box" tabindex="0" aria-live="polite"></div>
+                    
+                </div>
+            </div>
+        </main>
+
+        <footer class="footer">
+            <div class="footer-heading">
+                <span class="footer-icon" aria-hidden="true">!</span>
+                <div>
+                    <h2>Security reminders</h2>
+                    <p class="muted">A few habits help protect your conversations.</p>
+                </div>
+            </div>
+            <ul class="security-list">
+                <li>Never write your password anywhere</li>
+                <li>Never copy a decrypted message</li>
+                <li>Never leave the page open if you're not in the room</li>
+                <li>Do not share sensible information with someone who's identity isn't confirmed</li>
+            </ul>
+        </footer>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="newmain.js"></script>
+</body>
+</html>
