@@ -2,7 +2,7 @@ const g = 2n;
 const p = BigInt("25621286933162998650730646479957704213201457093854168641029603752956465200618907661905177255896378609845198411637816740391758984475486510719440685323021277661975865940919168938728156209435997087660387783963551460959781050596929530514094176935804281571394298522806368134731937406174964183974731185789675547132017293034149183494530640798054640248192927901116478493060551395514962019480851539007691332284741571063018536620276652999703918714907419811140274613803002170401871143955228932233020811512104197254947174601814607769223520728866292641030876731065182133067356635228783649204445451024901462764888468252453948301239");
 const maxTime = 3*3600*1000;
 const minCharBigMessage = 40;
-const divisorOfLength = 25;
+const divisorOfLength = 20;
 const offsetOfTime = 5;
 const chunkSize = 1000;
 
@@ -69,6 +69,29 @@ function exp(g, a, p) {
     return r;
 }
 
+// takes : T array
+// void
+function shuffle(result) {
+    for (let i = result.length - 1; i > 0; i--) {
+        const j = randomInt(i + 1);
+        [result[i], result[j]] = [result[j], result[i]];
+    }
+}
+
+// takes : number
+// returns : number
+function randomInt(max) {
+    const maxUint32 = 0x100000000;
+    const limit = maxUint32 - (maxUint32 % max);
+    const random = new Uint32Array(1);
+    let value;
+    do {
+        crypto.getRandomValues(random);
+        value = random[0];
+    } while (value >= limit);
+    return value % max;
+}
+
 // takes : number
 // returns : bytes array
 function randomBytes(n) {
@@ -84,13 +107,13 @@ function BItoBase36(bi) {
 // takes : string
 // returns : bigint
 function base36ToBI(str) {
+    str = str.replace(" ", "").replace("\n", "").toLowerCase();
     const chars = '0123456789abcdefghijklmnopqrstuvwxyz';
     let result = 0n;
     for (const char of str) {
         const ind = chars.indexOf(char);
         if (ind === -1) {
             alert("Invalid code!");
-            document.body.remove();
             throw new Error();
         }
         result = result * 36n + BigInt(ind);
@@ -114,23 +137,22 @@ function bytesToBase16(b) {
 
 // takes : string
 // returns : bytes array
-function base16ToBytes(t) {
-    t = t.trim();
+function base16ToBytes(t, nocheck = false) {
+    if (!nocheck) {
+        t = t.replace(" ", "").replace("\n", "").toLowerCase();
+    }
     if (t.length % 2 != 0) {
-        alert("Error: crypted message/signature invalid format! The page will refresh for security (odd length)");
-        document.body.remove();
+        alert("Error: crypted message/signature invalid format! (odd length)");
         throw new Error();
     }
     let r = new Uint8Array(t.length/2);
     for(let i = 0, j = 0; i < t.length-1; i += 2, j++) {
         r[j] = parseInt(""+t[i]+t[i+1], 16);
         if (r[j].toString() === "NaN") {
-            alert("Error: crypted message/signature invalid format! The page will refresh for security (NaN)");
-            document.body.remove();
+            alert("Error: crypted message/signature invalid format! (NaN)");
             throw new Error();                        
         } else if ("0123456789abcdef".indexOf(t[i+1]) === -1) {
-            alert("Error: crypted message/signature invalid format! The page will refresh for security (incorrect 2nd digit)");
-            document.body.remove();
+            alert("Error: crypted message/signature invalid format! (incorrect 2nd digit)");
             throw new Error();
         }
     }
@@ -244,13 +266,16 @@ function getS(B, a, p) {
 // takes : string, crypto key
 // returns : string (Promise)
 async function decryptAsync(s, key) {
+    s = s.replace(" ", "").replace("\n", "").toLowerCase();
+    if (s.endsWith("#")) {
+        s = s.substring(0, s.length-1);
+    }
     const [ivB16, encryptedText] = s.split(":");
     if (encryptedText === undefined) {
-        alert("Error: crypted message/signature invalid format! The page will refresh for security (no :)");
-        document.body.remove();
+        alert("Error: crypted message/signature invalid format! (no ':' present)");
         throw new Error();
     }
-    const iv = base16ToBytes(ivB16);
+    const iv = base16ToBytes(ivB16, true);
     try {
         const decrypted = await crypto.subtle.decrypt(
             {
@@ -259,12 +284,11 @@ async function decryptAsync(s, key) {
                 tagLength:64
             },
             key,
-            base16ToBytes(encryptedText)    
+            base16ToBytes(encryptedText, true)
         );
         return bytesToText(new Uint8Array(decrypted));
     } catch (e) {
-        alert("The message/signature cannot be decrypted! The page will refresh for security");
-        document.body.remove();
+        alert("The message/signature cannot be decrypted! (tag error)");
         throw new Error();
     }
 }
@@ -282,7 +306,7 @@ async function encryptAsync(s, key) {
         key,
         new TextEncoder().encode(s)
     );
-    return bytesToBase16(iv)+":"+bytesToBase16(new Uint8Array(encrypted));
+    return bytesToBase16(iv)+":"+bytesToBase16(new Uint8Array(encrypted))+"#";
 }
 
 // void
@@ -351,20 +375,28 @@ function deleteSignatureCrypted() {
             a = null;
             signatureText = null;
             key = null;
+            document.body.remove();
             window.location.reload();
         }
     }
 
     async function step1_2() {
         const r = new Array(messagesLength);
+        const passwordHashs = new Array(messagesLength);
         for(let X = 0; X < messagesLength; X++) {
             const messageNameX = document.getElementById("messageName"+X).value;
             let fakePasswordX = document.getElementById("fakePassword"+X).value;
             const secretMessageInputX = document.getElementById("secretMessageInput"+X).value;
+            if (fakePasswordX === "" || secretMessageInputX === "") {
+                alert("Please, fill all mandatory fields!");
+                throw new Error();
+            }
             r[X] = new Map();
             r[X]["name"] = messageNameX;
             const thekey = await bytesToKeySaltedBytes(textToBytes(fakePasswordX), textToBytes(nameContact));
             r[X]["passwordHash"] = bytesToBase16(thekey);
+            const thehashStored = await bytesToKeySaltedBytes(textToBytes(fakePasswordX), base16ToBytes(localStorage.getItem("salt")));
+            passwordHashs[X] = bytesToBase16(thehashStored);
             // security
             fakePasswordX = "";
             document.getElementById("fakePassword"+X).value = "";
@@ -375,6 +407,12 @@ function deleteSignatureCrypted() {
         signatureCrypted = await encryptAsync(signatureText+"\0"+JSON.stringify(r), key);
         const signatureOutput = document.getElementById("signatureOutput");
         signatureOutput.textContent = signatureCrypted;
+
+        const existingPasswordHashs = JSON.parse(localStorage.getItem("passwordHashs"));
+        existingPasswordHashs.push(...passwordHashs);
+        shuffle(existingPasswordHashs);
+        localStorage.setItem("passwordHashs", JSON.stringify(existingPasswordHashs));
+
         const step1_2 = document.getElementById("step1_2");
         const step1 = document.getElementById("step1");
         step1_2.style.display = "none";
@@ -383,32 +421,47 @@ function deleteSignatureCrypted() {
 
     // void (Promise)
     async function step1() {
+        let password = document.getElementById("passwordInput").value;
+        if (password === "") {
+            alert("You need to put a password!");
+            return;
+        }
+        let salt = localStorage.getItem("salt");
+        if (salt === null) {
+            salt = randomBytes(16);
+            localStorage.setItem("salt", bytesToBase16(salt));
+        } else {
+            salt = base16ToBytes(salt);
+        }
+        const passwordHash = bytesToBase16(await bytesToKeySaltedBytes(textToBytes(password), salt));
+        let passwordHashs = localStorage.getItem("passwordHashs");
+        if (passwordHashs === null) {
+            localStorage.setItem("passwordHashs", JSON.stringify([passwordHash]));
+        } else {
+            passwordHashs = JSON.parse(passwordHashs);
+            let oneFound = false;
+            for(let ph of passwordHashs) {
+                if (ph === passwordHash) {
+                    oneFound = true;
+                }
+            }
+            if (!oneFound) {
+                printInfo("passwordError", `Incorrect password! (<a href="#" onclick="resetPassword();return false;">Reset Password</a>?)`, true);
+                const resetPasswordButton = document.getElementById("resetPasswordButton");
+                resetPasswordButton.style.display = "block";
+                return;
+            }
+        }
+
         // cannot stay open more than 3 hours starting from now
         dateBeginning = Date.now();
         setInterval(deleteIfOutdated, 1000);
-
-        // get the key and print the hash8
-        const B = base36ToBI(document.getElementById("Binput").value.trim().toLowerCase());
-        const S = BItoBytes(getS(B, a, p));
-        delete_a();
-        const sessionCode = hash8(S);
-        const sessionCodeOutput = document.getElementById("sessionCodeOutput");
-        sessionCodeOutput.style.color = `#${sessionCode}`;
-        sessionCodeOutput.textContent = sessionCode;
-        key = await bytesToCryptoKey(S);
 
         // get the signature as text
         nameContact = document.getElementById("nameInput").value.trim().toLowerCase();
         if (nameContact === "") {
             alert("The contact name field must not be empty!");
-            document.body.remove();
-            throw new Error();
-        }
-        let password = document.getElementById("passwordInput").value;
-        if (password === "") {
-            alert("You need to put a password!");
-            document.body.remove();
-            throw new Error();
+            return;
         }
         signatureText = bytesToBase16(await bytesToKeySaltedBytes(textToBytes(password), textToBytes(nameContact)));
 
@@ -416,6 +469,20 @@ function deleteSignatureCrypted() {
         password = "";
         document.getElementById("passwordInput").value = "";
         document.getElementById("passwordInput").remove();
+
+        // get the key and print the hash8
+        const B = base36ToBI(document.getElementById("Binput").value.trim().toLowerCase());
+        const S = BItoBytes(getS(B, a, p));
+        delete_a();
+        const sessionCode = hash8(S);
+
+        for(let i = 1; i <= 3; i++) {
+            const sessionCodeOutput = document.getElementById("sessionCodeOutput"+i);
+            sessionCodeOutput.style.color = `#${sessionCode}`;
+            sessionCodeOutput.textContent = sessionCode;
+        }
+
+        key = await bytesToCryptoKey(S);
 
         // get the salt for this contact (or null if new contact)
         mySalt = localStorage.getItem("saltOf"+nameContact);
@@ -461,9 +528,8 @@ function deleteSignatureCrypted() {
         if (expectedSignature === null) {
             const signatureCrypted = document.getElementById("signatureInput").value;
             if (signatureCrypted === "") {
-                alert("The signature must be given! The page will refresh for security");
-                document.body.remove();
-                throw new Error();
+                alert("The signature must be given!");
+                return;
             }
             const [decryptedSignature, fakePasswordsAsJSON] = (await decryptAsync(signatureCrypted, key)).split("\0");
 
@@ -487,6 +553,8 @@ function deleteSignatureCrypted() {
         const textInput = document.getElementById("textInput").value;
         const cryptedTextOutput = document.getElementById("cryptedTextOutput");
         cryptedTextOutput.textContent = await encryptAsync(textInput+"\0"+signatureText, key);
+        cryptedResultID++;
+        document.getElementById("chunkButton").textContent = `Copy the ${copyChunkSize} first characters`;
     }
     
     // takes : boolean
@@ -516,9 +584,8 @@ function deleteSignatureCrypted() {
                 const bytes = base16ToBytes(decryptedText);
                 const format = detectImageFormat(bytes);
                 if (format === null) {
-                    alert("Error: the crypted message isn't an image! The page will refresh for security");
-                    document.body.remove();
-                    throw new Error();
+                    alert("Error: the crypted message isn't an image!");
+                    return;
                 }
                 const blob = new Blob([bytes], {
                     type: format
@@ -593,7 +660,7 @@ function plus() {
     const buttonPlus = document.getElementById("buttonPlus");
     buttonPlus.insertAdjacentHTML("beforebegin", `
         <section class="field-group">
-            <label for="messageName${X}">Message Name</label>
+            <label for="messageName${X}">Message Name <span class="optional">(optional)</span></label>
             <input id="messageName${X}" type="text" placeholder="e.g. Forced To Give Password" autocomplete="off">
         </section>
         
@@ -665,8 +732,30 @@ async function copyA() {
 // void (Promise)
 async function copyCryptedText() {
     let cryptedTextOutput = document.getElementById("cryptedTextOutput");
+    if (cryptedTextOutput.textContent.trim().length === 0) return;
     await navigator.clipboard.writeText(cryptedTextOutput.textContent);
     showToast("Crypted text copied!");
+}
+
+let cryptedResultID = 0;
+let cryptedResultCurrentID = -1;
+var cryptedResultChunkOffset;
+const copyChunkSize = 978;
+async function copyCryptedTextChunk() {
+    let cryptedTextOutput = document.getElementById("cryptedTextOutput");
+    if (cryptedTextOutput.textContent.trim().length === 0) return;
+    if (cryptedResultCurrentID !== cryptedResultID) {
+        cryptedResultChunkOffset = 0;
+        cryptedResultCurrentID = cryptedResultID;
+    } else if (cryptedResultChunkOffset*copyChunkSize >= cryptedTextOutput.textContent.length) {
+        cryptedResultChunkOffset = 0;
+    }
+    const toCopy = cryptedTextOutput.textContent.substring(cryptedResultChunkOffset*copyChunkSize, cryptedResultChunkOffset*copyChunkSize+copyChunkSize);
+    await navigator.clipboard.writeText(toCopy);
+    let chunkButton = document.getElementById("chunkButton");
+    chunkButton.textContent = `Copy the ${copyChunkSize} first characters (${cryptedResultChunkOffset+1}/${Math.floor(cryptedTextOutput.textContent.length/copyChunkSize)+1})`;
+    cryptedResultChunkOffset++;
+    showToast(`${toCopy.length} characters copied!`);
 }
 
 // void (Promise)
@@ -674,6 +763,27 @@ async function copySignature() {
     let signatureOutput = document.getElementById("signatureOutput");
     await navigator.clipboard.writeText(signatureOutput.textContent);
     showToast("Signature copied!");
+}
+
+let signatureChunkOffset = 0;
+async function copySignatureChunk() {
+    let signatureOutput = document.getElementById("signatureOutput");
+    if (signatureChunkOffset*copyChunkSize >= signatureOutput.textContent.length) {
+        signatureChunkOffset = 0;
+    }
+    const toCopy = signatureOutput.textContent.substring(signatureChunkOffset*copyChunkSize, signatureChunkOffset*copyChunkSize+copyChunkSize);
+    await navigator.clipboard.writeText(toCopy);
+    let signatureChunkButton = document.getElementById("signatureChunkButton");
+    signatureChunkButton.textContent = `Copy the ${copyChunkSize} first characters (${signatureChunkOffset+1}/${Math.floor(signatureOutput.textContent.length/copyChunkSize)+1})`
+    showToast(`${toCopy.length} characters copied!`);
+    signatureChunkOffset++;
+}
+
+function resetPassword() {
+    if (confirm("Are you sure you want to reset the password? You will loose all your contacts' signatures (and your contacts will have to create a new contact for you)")) {
+        localStorage.clear();
+        window.location.reload();
+    }
 }
 
 function selectFile() {
@@ -703,9 +813,13 @@ const falseSignature = () => printInfo("signatureError", "invalid signature : th
 const knownContact = () => printInfo("knownContact", "the name of the contact was recognised: the signature will be checked at every message");
 const newContact = () => printInfo("newContact", "no one named ''"+nameContact+"'' is known yet, you're creating a new contact");
 
-function printInfo(d, m) {
+function printInfo(d, m, jsAuth = false) {
     const error = document.getElementById(d);
-    error.textContent = m;
+    if (jsAuth) {
+        error.innerHTML = m;
+    } else {
+        error.textContent = m;
+    }
     error.classList.add("visible");
     error.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }

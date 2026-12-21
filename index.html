@@ -46,6 +46,7 @@
                     <input id="passwordInput" name="passwordInput" type="password" autocomplete="new-password" placeholder="Enter your password">
                     <button type="button" id="passwordToggle" class="text-button" onclick="togglePassword()" aria-label="Show or hide password">Show</button>
                 </div>
+                <p id="passwordError" class="error-message" role="alert" aria-live="assertive"></p>
             </section>
 
             <section class="field-group">
@@ -69,6 +70,11 @@
                 </div>
             </div>
 
+            <section class="session-code">
+                <span class="session-label">Session code</span>
+                <div id="sessionCodeOutput1" class="session-value">—</div>
+            </section>
+
             <div class="actions" id="buttonPlus">
                 <button type="button" class="button button-primary" onclick="plus()">Add a new secret message<span aria-hidden="true">+</span></button>
             </div>
@@ -87,15 +93,22 @@
                 </div>
             </div>
 
-            <section class="field-group">
-                <label for="signatureOutput">My signature</label>
-                <div id="signatureOutput" class="output-box code-box" tabindex="0"></div>
-                <button type="button" class="button button-secondary" onclick="copySignature()">Copy my signature</button>
+            <section class="session-code">
+                <span class="session-label">Session code</span>
+                <div id="sessionCodeOutput2" class="session-value">—</div>
             </section>
 
-            <div id="unknownContact" class="field-group" style="display:none">
-                <label for="signatureInput">Their signature</label>
-                <textarea id="signatureInput" class="large-field code-box" rows="3" placeholder="Paste your contact's signature here..." spellcheck="false"></textarea>
+            <div id="unknownContact" style="display:none">
+                <section class="field-group">
+                    <label for="signatureOutput">My signature</label>
+                    <div id="signatureOutput" class="output-box code-box" tabindex="0"></div>
+                    <button type="button" class="button button-secondary" onclick="copySignature()">Copy my signature</button>
+                    <button type="button" class="button button-secondary" onclick="copySignatureChunk()" id="signatureChunkButton">Copy the 978 first characters</button>
+                </section>
+                <div class="field-group">
+                    <label for="signatureInput">Their signature</label>
+                    <textarea id="signatureInput" class="large-field code-box" rows="3" placeholder="Paste your contact's signature here..." spellcheck="false"></textarea>
+                </div>
             </div>
 
             <div class="actions">
@@ -114,8 +127,8 @@
             </div>
 
             <section class="session-code">
-                <span class="session-label">Code de la session</span>
-                <div id="sessionCodeOutput" class="session-value">—</div>
+                <span class="session-label">Session code</span>
+                <div id="sessionCodeOutput3" class="session-value">—</div>
             </section>
 
             <div id="encrypt" class="mode-panel">
@@ -142,6 +155,7 @@
                     <label for="cryptedTextOutput">Encrypted message</label>
                     <div id="cryptedTextOutput" class="output-box result-box code-box" tabindex="0" aria-live="polite"></div>
                     <button type="button" class="button button-secondary" onclick="copyCryptedText()">Copy encrypted message</button>
+                    <button id="chunkButton" type="button" class="button button-secondary" onclick="copyCryptedTextChunk()">Copy a part</button>
                 </div>
             </div>
 
@@ -187,6 +201,7 @@
                 <li>Never copy a decrypted message</li>
                 <li>Never leave the page open if you're not in the room</li>
                 <li>Do not share sensible information with someone who's identity isn't confirmed</li>
+                <li>Once you're done chatting or once your contact lost his session, close yours!</li>
             </ul>
         </footer>
     </div>
