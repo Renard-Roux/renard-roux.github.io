@@ -43,15 +43,29 @@
             <section class="field-group">
                 <label for="passwordInput">Password</label>
                 <div class="password-wrap">
-                    <input id="passwordInput" name="passwordInput" type="password" autocomplete="new-password" placeholder="Enter your password">
+                    <input id="passwordInput" name="passwordInput" type="password" autocomplete="off" placeholder="Enter your password">
                     <button type="button" id="passwordToggle" class="text-button" onclick="togglePassword()" aria-label="Show or hide password">Show</button>
                 </div>
                 <p id="passwordError" class="error-message" role="alert" aria-live="assertive"></p>
             </section>
+            
+            <!--
+            <div class="">
+                <input
+                    type="text"
+                    id="search"
+                    placeholder="Rechercher..."
+                    autocomplete="off"
+                >
+            
+                <div id="suggestions" class="suggestions"></div>
+            </div>
+            -->
 
-            <section class="field-group">
+            <section class="field-group autocomplete">
                 <label for="nameInput">Contact name <!--<span class="optional">(optional)</span>--></label>
                 <input id="nameInput" type="text" placeholder="e.g. Alex" autocomplete="off">
+                <div aria-expanded role="combobox" id="contactSuggestions" class="suggestions"></div>
             </section>
 
             <div class="actions">
@@ -144,7 +158,9 @@
                     <label for="textInput">Message to encrypt</label>
                     <textarea id="textInput" class="message-field" rows="7" placeholder="Write your message here..." spellcheck="true"></textarea>
                     <p class="field-hint">You can use multiple lines and special characters.</p>
-                    <button type="button" class="button button-primary" onclick="selectFile()">Or choose a file</button>
+                    <button type="button" class="button button-secondary" onclick="saveMessage1()">Safely save as...</button>
+                    <button type="button" class="button button-secondary" onclick="loadMessage1()">Load from...</button>
+                    <button type="button" class="button button-primary" onclick="selectFile()">Or choose an image</button>
                 </div>
 
                 <div class="actions">
@@ -156,6 +172,7 @@
                     <div id="cryptedTextOutput" class="output-box result-box code-box" tabindex="0" aria-live="polite"></div>
                     <button type="button" class="button button-secondary" onclick="copyCryptedText()">Copy encrypted message</button>
                     <button id="chunkButton" type="button" class="button button-secondary" onclick="copyCryptedTextChunk()">Copy a part</button>
+                    <button id="chunkButton" type="button" class="button button-secondary" onclick="downloadFile()">Download a file out of it</button>
                 </div>
             </div>
 
@@ -171,6 +188,7 @@
                 <div class="field-group">
                     <label for="cryptedTextInput">Encrypted message received</label>
                     <textarea id="cryptedTextInput" class="message-field code-box" rows="6" placeholder="Paste the encrypted message here..." spellcheck="false"></textarea>
+                    <button id="chunkButton" type="button" class="button button-primary" onclick="fillFromFile()">From a file</button>
                 </div>
 
                 <div class="actions">
@@ -183,8 +201,71 @@
                 <div class="field-group">
                     <label for="textOutput" id="timeoutOutput">Decrypted message</label>
                     <div id="textOutput" class="output-box result-box" tabindex="0" aria-live="polite"></div>
-                    
+                    <div class="image-protection">
+                        <div class="image-overlay" id="imageOverlay"></div>
+                    </div>
                 </div>
+            </div>
+        </main>
+
+        <main id="step3" class="panel" style="display:none">
+            <div class="step-heading">
+                <span class="step-number">05</span>
+                <div>
+                    <p class="eyebrow">SAFELY SAVE MESSAGE</p>
+                    <p class="muted">Give a name to your message and save it safely (it will be encrypted on your device)</p>
+                </div>
+            </div>
+
+            <section class="field-group">
+                <label for="messageNameSave">Message Name</label>
+                <input id="messageNameSave" type="text" placeholder="Message name" autocomplete="off">
+            </section>
+            
+            <section class="field-group">
+                <label for="passwordSave">Password to encrypt</label>
+                <div class="password-wrap">
+                    <input id="passwordSave" type="password" placeholder="Enter your password" autocomplete="off">
+                    <button type="button" id="passwordToggleSave" class="text-button" onclick="togglePasswordSave()" aria-label="Show or hide password">Show</button>
+                </div>
+            </section>  
+            
+            <div class="actions">
+                <button type="button" class="button button-primary" onclick="backFrom('3')"><span aria-hidden="true">←</span>Back</button>
+                <button type="button" class="button button-primary" onclick="saveMessage2()">Save <span aria-hidden="true">→</span></button>
+            </div>
+        </main>
+
+        <main id="step4" class="panel" style="display:none">
+            <div class="step-heading">
+                <span class="step-number">06</span>
+                <div>
+                    <p class="eyebrow">LOAD MESSAGE</p>
+                    <p class="muted">Give the name of your message to load it with your password (it was encrypted on your device)</p>
+                </div>
+            </div>
+
+            <section class="field-group autocomplete">
+                <label for="messageNameLoad">Message Name</label>
+                <input id="messageNameLoad" type="text" placeholder="Message name" autocomplete="off">
+                <div aria-expanded role="combobox" id="messageNameSuggestions" class="suggestions"></div>
+            </section>
+            
+            <section class="field-group">
+                <label for="passwordLoad">Password to decrypt</label>
+                <div class="password-wrap">
+                    <input id="passwordLoad" type="password" placeholder="Enter your password" autocomplete="off">
+                    <button type="button" id="passwordToggleLoad" class="text-button" onclick="togglePasswordLoad()" aria-label="Show or hide password">Show</button>
+                </div>
+            </section>
+
+            <p id="passwordLoadError" class="error-message" role="alert" aria-live="assertive"></p>
+
+            <div class="actions">
+                <button type="button" class="button button-primary" onclick="backFrom('4')"><span aria-hidden="true">←</span>Back</button>
+                <button type="button" class="button button-primary" onclick="loadMessage2()">Load <span aria-hidden="true">→</span></button>
+                <button type="button" class="button button-primary" onclick="deleteMessage()">Delete</button>
+                <button type="button" class="button button-primary" onclick="clearMessages()">Clear all saved messages</button>
             </div>
         </main>
 
@@ -197,11 +278,13 @@
                 </div>
             </div>
             <ul class="security-list">
-                <li>Never write your password anywhere</li>
+                <li>Never write your passwords anywhere</li>
                 <li>Never copy a decrypted message</li>
                 <li>Never leave the page open if you're not in the room</li>
                 <li>Do not share sensible information with someone who's identity isn't confirmed</li>
                 <li>Once you're done chatting or once your contact lost his session, close yours!</li>
+                <li>For the passwords used to save messages, use a new password different from the main one</li>
+                <li>Delete the saved messages as soon as u don't need them anymore, you don't need the password to do so</li>
             </ul>
         </footer>
     </div>

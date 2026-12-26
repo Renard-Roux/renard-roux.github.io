@@ -1,3 +1,75 @@
+.image-protection {
+    position: relative;
+    display: inline-block;
+}
+
+.image-protection img {
+    display: block;
+    pointer-events: none;
+}
+
+.image-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: transparent;
+}
+
+#textOutput {
+    opacity: 0.4;
+}
+
+.autocomplete {
+    position: relative;
+    width: 100%;
+}
+
+.suggestions {
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 0;
+    right: 0;
+
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+
+    box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+
+    overflow: hidden;
+    z-index: 1000;
+
+    display: none;
+}
+
+.suggestions.active {
+    display: block;
+}
+
+.suggestion {
+    color:black;
+    display: block;
+    width: 100%;
+    padding: 11px 15px;
+
+    background: white;
+    border: none;
+
+    text-align: left;
+    font-size: inherit;
+    font-family: inherit;
+
+    cursor: pointer;
+}
+
+.suggestion:hover {
+    background: #f2f2f2;
+}
+
+.suggestion + .suggestion {
+    border-top: 1px solid #eee;
+}
+
 #textOutput {
     user-select: none;
     -webkit-user-select: none;

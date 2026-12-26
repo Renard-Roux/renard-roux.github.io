@@ -265,7 +265,7 @@ function getS(B, a, p) {
 
 // takes : string, crypto key
 // returns : string (Promise)
-async function decryptAsync(s, key) {
+async function decryptAsync(s, key, noerror = false) {
     s = s.replace(" ", "").replace("\n", "").toLowerCase();
     if (s.endsWith("#")) {
         s = s.substring(0, s.length-1);
@@ -288,8 +288,12 @@ async function decryptAsync(s, key) {
         );
         return bytesToText(new Uint8Array(decrypted));
     } catch (e) {
-        alert("The message/signature cannot be decrypted! (tag error)");
-        throw new Error();
+        if (noerror) {
+            return null;
+        } else {
+            alert("The message/signature cannot be decrypted! (tag error)");
+            throw new Error();
+        }
     }
 }
 
@@ -447,8 +451,6 @@ function deleteSignatureCrypted() {
             }
             if (!oneFound) {
                 printInfo("passwordError", `Incorrect password! (<a href="#" onclick="resetPassword();return false;">Reset Password</a>?)`, true);
-                const resetPasswordButton = document.getElementById("resetPasswordButton");
-                resetPasswordButton.style.display = "block";
                 return;
             }
         }
@@ -458,7 +460,7 @@ function deleteSignatureCrypted() {
         setInterval(deleteIfOutdated, 1000);
 
         // get the signature as text
-        nameContact = document.getElementById("nameInput").value.trim().toLowerCase();
+        nameContact = nameInput.value.trim().toLowerCase();
         if (nameContact === "") {
             alert("The contact name field must not be empty!");
             return;
@@ -504,6 +506,12 @@ function deleteSignatureCrypted() {
             fakePasswords = JSON.parse(localStorage.getItem("fakePasswordsOf"+nameContact));
             // crypt signature
             signatureCrypted = await encryptAsync(signatureText, key);
+
+            // if too little to use the copy chunk option, hide the button
+            if (signatureCrypted.length < copyChunkSize) {
+                document.getElementById("signatureChunkButton").style.display = "none";
+            }
+
             const signatureOutput = document.getElementById("signatureOutput");
             signatureOutput.textContent = signatureCrypted;
 
@@ -554,12 +562,18 @@ function deleteSignatureCrypted() {
         const cryptedTextOutput = document.getElementById("cryptedTextOutput");
         cryptedTextOutput.textContent = await encryptAsync(textInput+"\0"+signatureText, key);
         cryptedResultID++;
-        document.getElementById("chunkButton").textContent = `Copy the ${copyChunkSize} first characters`;
+        const chunkButton = document.getElementById("chunkButton");
+        if (cryptedTextOutput.textContent.length > copyChunkSize) {
+            chunkButton.style.display = "block";
+            chunkButton.textContent = `Copy the ${copyChunkSize} first characters`;
+        } else {
+            chunkButton.style.display = "none";
+        }
     }
     
     // takes : boolean
     // void
-    async function stepDecrypt(image = false) {
+    async function stepDecrypt(image = false, forceShowing = false) {
         const cryptedTextInput = document.getElementById("cryptedTextInput").value;
         const textOutput = document.getElementById("textOutput");
         const [decryptedText, signature] = (await decryptAsync(cryptedTextInput, key)).split("\0");
@@ -575,7 +589,7 @@ function deleteSignatureCrypted() {
                     break;
                 }
             }
-            if (!llshow) {
+            if (!llshow && !forceShowing) {
                 falseSignature();
             }
         } 
@@ -598,7 +612,8 @@ function deleteSignatureCrypted() {
                 img.style.opacity = 0.5;
             
                 textOutput.style.display = "none";
-                textOutput.insertAdjacentElement("afterend", img);
+                const imageOverlay = document.getElementById("imageOverlay");
+                imageOverlay.insertAdjacentElement("beforebegin", img);
 
                 const timeoutOutput = document.getElementById("timeoutOutput");
                 
@@ -611,6 +626,7 @@ function deleteSignatureCrypted() {
                     } else {
                         timeoutOutput.textContent = "Decrypted Image is Hidden";
                         img.remove();
+                        URL.revokeObjectURL(url);
                         clearInterval(interval);
                         interval = null;
                     }
@@ -667,7 +683,7 @@ function plus() {
         <section class="field-group">
             <label for="fakePassword${X}">Password Associated</label>
             <div class="password-wrap">
-                <input id="fakePassword${X}" type="password" placeholder="Enter the fake password">
+                <input id="fakePassword${X}" type="password" placeholder="Enter the fake password" autocomplete="off">
                 <button type="button" id="fakePasswordToggle${X}" class="text-button" onclick="togglePassword(${X})" aria-label="Show or hide password">Show</button>
             </div>
         </section>
@@ -693,9 +709,9 @@ function hash8(bytes) {
 }
 
 // void
-function togglePassword(X = -1) {
-    const password = document.getElementById(X === -1 ? "passwordInput" : "fakePassword"+X);
-    const toggle = document.getElementById(X === -1 ? "passwordToggle" : "fakePasswordToggle"+X);
+function realTogglePassword(idPassword, idToggleButton) {
+    const password = document.getElementById(idPassword);
+    const toggle = document.getElementById(idToggleButton);
 
     if (password.type === "password") {
         password.type = "text";
@@ -705,6 +721,14 @@ function togglePassword(X = -1) {
         toggle.textContent = "Show";
     }
 }
+
+// void
+function togglePassword(X = -1) {
+    realTogglePassword(X === -1 ? "passwordInput" : "fakePassword"+X, X === -1 ? "passwordToggle" : "fakePasswordToggle"+X);
+}
+
+const togglePasswordLoad = () => realTogglePassword("passwordLoad", "passwordToggleLoad");
+const togglePasswordSave = () => realTogglePassword("passwordSave", "passwordToggleSave");
 
 let toastTimeout;
 
@@ -780,7 +804,7 @@ async function copySignatureChunk() {
 }
 
 function resetPassword() {
-    if (confirm("Are you sure you want to reset the password? You will loose all your contacts' signatures (and your contacts will have to create a new contact for you)")) {
+    if (confirm("Are you sure you want to reset the password? You will loose all your contacts' signatures and your saved messages (your contacts will have to create a new contact for you)")) {
         localStorage.clear();
         window.location.reload();
     }
@@ -797,19 +821,23 @@ function selectFile() {
 
         if (!file) return;
 
-        const textInput = document.getElementById("textInput");
-        const chunks = new Array(Math.floor(file.size/chunkSize));
-        for (let offset = 0, i = 0; offset < file.size; offset += chunkSize, i++) {
-            const buffer = new Uint8Array(await file.slice(offset, offset + chunkSize).arrayBuffer());
-            chunks[i] = bytesToBase16(buffer);
-        }
-        textInput.value = chunks.join("");
+        await processImageFile(file);
     });
 
     input.click();
 }
 
-const falseSignature = () => printInfo("signatureError", "invalid signature : the person you're talking to might not be the same person as before.");
+async function processImageFile(file) {
+    const textInput = document.getElementById("textInput");
+    const chunks = new Array(Math.floor(file.size/chunkSize));
+    for (let offset = 0, i = 0; offset < file.size; offset += chunkSize, i++) {
+        const buffer = new Uint8Array(await file.slice(offset, offset + chunkSize).arrayBuffer());
+        chunks[i] = bytesToBase16(buffer);
+    }
+    textInput.value = chunks.join("");
+}
+
+const falseSignature = () => printInfo("signatureError", `invalid signature : the person you're talking to might not be the same person as before (<a href="#" onclick="resetPassword();return false;">See it anyway ?</a>?)`, true);
 const knownContact = () => printInfo("knownContact", "the name of the contact was recognised: the signature will be checked at every message");
 const newContact = () => printInfo("newContact", "no one named ''"+nameContact+"'' is known yet, you're creating a new contact");
 
@@ -863,3 +891,223 @@ document.addEventListener("visibilitychange", () => {
         deleteIfOutdated();
     }
 });
+
+function showSuggestions(idOfSuggestion, suggestions, input) {
+    const suggestionsDoc = document.getElementById(idOfSuggestion);
+
+    const suggestion = input.value.toLowerCase().trim();
+    const matches = suggestions.filter(item =>
+        item.toLowerCase().includes(suggestion)
+    );
+
+    suggestionsDoc.innerHTML = "";
+
+    if (!input.matches(":focus") || matches.length === 0 || matches.indexOf(suggestion) !== -1 || suggestion === "") {
+        suggestionsDoc.classList.remove("active");
+        return;
+    }
+
+    for(let match of matches) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "suggestion";
+        button.textContent = match;
+        button.addEventListener("mousedown", event => {
+            event.preventDefault();
+            input.value = match;
+            suggestionsDoc.classList.remove("active");
+            input.focus();
+        });
+
+        suggestionsDoc.appendChild(button);
+    };
+
+    suggestionsDoc.classList.add("active");
+}
+
+const contactNames = Object.keys(localStorage).filter(e => e.startsWith("signatureOf")).map(e => e.substring("signatureOf".length));
+const nameInput = document.getElementById("nameInput");
+
+nameInput.addEventListener("input", () => showSuggestions("contactSuggestions", contactNames, nameInput));
+nameInput.addEventListener("focus", () => showSuggestions("contactSuggestions", contactNames, nameInput));
+nameInput.addEventListener("blur", () => {
+    document.getElementById("contactSuggestions").classList.remove("active");
+});
+
+if (localStorage.getItem("savedMessages") === null) {
+    localStorage.setItem("savedMessages", "[]");
+}
+
+const getMessageNames = () => JSON.parse(localStorage.getItem("savedMessages")).map(x => x.name);
+const messageNameLoad = document.getElementById("messageNameLoad");
+
+messageNameLoad.addEventListener("input", () => showSuggestions("messageNameSuggestions", getMessageNames(), messageNameLoad));
+messageNameLoad.addEventListener("focus", () => showSuggestions("messageNameSuggestions", getMessageNames(), messageNameLoad));
+messageNameLoad.addEventListener("blur", () => {
+    document.getElementById("messageNameSuggestions").classList.remove("active");
+});
+
+function downloadFile() {
+    const blob = new Blob([document.getElementById("cryptedTextOutput").textContent], {
+        type: "text/plain;charset=ascii"
+    });
+
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "encrypted_message.txt";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    URL.revokeObjectURL(url);
+}
+
+function fillFromFile() {
+    const input = document.createElement("input");
+
+    input.type = "file";
+    input.accept = ".txt";
+
+    input.addEventListener("change", async () => {
+        const file = input.files[0];
+
+        if (!file) return;
+
+        await fillFrom(file);
+    });
+
+    input.click();    
+}
+
+async function fillFrom(file) {
+    document.getElementById("cryptedTextInput").textContent = await file.text();
+}
+
+var messageSaved;
+
+function saveMessage1() {
+    const step2 = document.getElementById("step2");
+    const step3 = document.getElementById("step3");
+    step2.style.display = "none";
+    step3.style.display = "block";
+    messageSaved = document.getElementById("textInput").value;
+}
+
+async function saveMessage2() {
+    const messageNameSave = document.getElementById("messageNameSave").value;
+    let passwordSave = document.getElementById("passwordSave");
+    const toSave = await encryptAsync(messageSaved, await bytesToCryptoKey(textToBytes(passwordSave.value)));
+    // security
+    passwordSave.value = "";
+    passwordSave = null;
+    messageSaved = null;
+    //
+    const existingSavedMessages = JSON.parse(localStorage.getItem("savedMessages"));
+    existingSavedMessages.push(
+        {
+            name:messageNameSave,
+            value:toSave
+        }
+    );
+    localStorage.setItem("savedMessages", JSON.stringify(existingSavedMessages));
+    const step2 = document.getElementById("step2");
+    const step3 = document.getElementById("step3");
+    step2.style.display = "block";
+    step3.style.display = "none";    
+}
+
+function loadMessage1() {
+    const step2 = document.getElementById("step2");
+    const step4 = document.getElementById("step4");
+    step2.style.display = "none";
+    step4.style.display = "block";
+}
+
+async function loadMessage2() {
+    let passwordLoad = document.getElementById("passwordLoad");
+    const existingSavedMessages = JSON.parse(localStorage.getItem("savedMessages"));
+    for(let existingSavedMessage of existingSavedMessages) {
+        if (existingSavedMessage.name === messageNameLoad.value) {
+            const decryptedText = await decryptAsync(existingSavedMessage.value, await bytesToCryptoKey(textToBytes(passwordLoad.value)), true);
+            // security
+            passwordLoad.value = "";
+            passwordLoad = null;
+            //
+            if (decryptedText === null) {
+                printInfo("passwordLoadError", "Password is incorrect!");
+                return;
+            }
+            const step2 = document.getElementById("step2");
+            const step4 = document.getElementById("step4");
+            step2.style.display = "block";
+            step4.style.display = "none";
+            const textInput = document.getElementById("textInput");
+            textInput.value = decryptedText;
+            return;
+        }
+    }
+    printInfo("passwordLoadError", "No message is named like this!");
+}
+
+function deleteMessage() {
+    let passwordLoad = document.getElementById("passwordLoad");
+    passwordLoad.value = "";
+    passwordLoad = null;
+    const existingSavedMessages = JSON.parse(localStorage.getItem("savedMessages"));
+    for(let i = 0; i < existingSavedMessages.length; i++) {
+        if (existingSavedMessages[i].name === messageNameLoad.value) {
+            existingSavedMessages.splice(i, 1);
+            localStorage.setItem("savedMessages", JSON.stringify(existingSavedMessages));
+            const step2 = document.getElementById("step2");
+            const step4 = document.getElementById("step4");
+            step2.style.display = "block";
+            step4.style.display = "none";
+            return;
+        }
+    }
+    printInfo("passwordLoadError", "No message is named like this!");
+}
+
+function clearMessages() {
+    let passwordLoad = document.getElementById("passwordLoad");
+    passwordLoad.value = "";
+    passwordLoad = null;
+    localStorage.setItem("savedMessages", "[]");
+    const step2 = document.getElementById("step2");
+    const step4 = document.getElementById("step4");
+    step2.style.display = "block";
+    step4.style.display = "none";
+}
+
+function backFrom(stepID) {
+    let passwordLoad = document.getElementById("passwordLoad");
+    passwordLoad.value = "";
+    passwordLoad = null;
+    const step2 = document.getElementById("step2");
+    const stepX = document.getElementById("step"+stepID);
+    step2.style.display = "block";
+    stepX.style.display = "none";
+}
+
+function authorizeDrop(id, func) {
+    const doc = document.getElementById(id);
+    doc.addEventListener("dragover", (event) => {
+        event.preventDefault();
+    });
+
+    doc.addEventListener("drop", async (event) => {
+        event.preventDefault();
+        const files = event.dataTransfer.files;
+
+        if (files.length > 0) {
+            const file = files[0];
+            await func(file);
+        }
+    });
+}
+
+authorizeDrop("textInput", processImageFile);
+authorizeDrop("cryptedTextInput", fillFrom);
