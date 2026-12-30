@@ -347,6 +347,7 @@ var fakePasswords;
 var mySalt;
 var interval = null;
 var dateBeginning = null;
+var imageUrl;
 
 // void
 function deleteSignatureCrypted() {
@@ -593,7 +594,7 @@ function deleteSignatureCrypted() {
                 falseSignature();
             }
         } 
-        if (llshow) {
+        if (llshow || forceShowing) {
             if (image) {
                 const bytes = base16ToBytes(decryptedText);
                 const format = detectImageFormat(bytes);
@@ -604,12 +605,14 @@ function deleteSignatureCrypted() {
                 const blob = new Blob([bytes], {
                     type: format
                 });
-                const url = URL.createObjectURL(blob);
+                imageUrl = URL.createObjectURL(blob);
 
                 const img = document.createElement("img");
-                img.src = url;
+                img.src = imageUrl;
                 img.id = "imageOutput";
                 img.style.opacity = 0.5;
+                img.style.maxWidth = "100%";
+                img.style.height = "auto";
             
                 textOutput.style.display = "none";
                 const imageOverlay = document.getElementById("imageOverlay");
@@ -626,7 +629,8 @@ function deleteSignatureCrypted() {
                     } else {
                         timeoutOutput.textContent = "Decrypted Image is Hidden";
                         img.remove();
-                        URL.revokeObjectURL(url);
+                        URL.revokeObjectURL(imageUrl);
+                        imageUrl = null;
                         clearInterval(interval);
                         interval = null;
                     }
@@ -635,6 +639,8 @@ function deleteSignatureCrypted() {
                 const img = document.getElementById("imageOutput");
                 if (img !== null) {
                     img.remove();
+                    URL.revokeObjectURL(imageUrl);
+                    imageUrl = null;
                 }
                 textOutput.style.display = "block";
                 textOutput.textContent = decryptedText;
@@ -642,6 +648,9 @@ function deleteSignatureCrypted() {
                 const timeoutOutput = document.getElementById("timeoutOutput");
                 
                 let i = Math.round(decryptedText.length / divisorOfLength + offsetOfTime);
+
+                if (interval !== null)
+                    clearInterval(interval);
 
                 interval = setInterval(() => {
                     i--;
@@ -654,6 +663,7 @@ function deleteSignatureCrypted() {
                         interval = null;
                     }
                 }, 1000);
+                timeoutOutput.textContent = "Decrypted Message";
             }
 
         }
@@ -837,7 +847,7 @@ async function processImageFile(file) {
     textInput.value = chunks.join("");
 }
 
-const falseSignature = () => printInfo("signatureError", `invalid signature : the person you're talking to might not be the same person as before (<a href="#" onclick="resetPassword();return false;">See it anyway ?</a>?)`, true);
+const falseSignature = () => printInfo("signatureError", `invalid signature : the person you're talking to might not be the same person as before (See the <a href="#" onclick="stepDecrypt(false, true);return false;">text</a>/<a href="#" onclick="stepDecrypt(true, true);return false;">image</a> anyway?)`, true);
 const knownContact = () => printInfo("knownContact", "the name of the contact was recognised: the signature will be checked at every message");
 const newContact = () => printInfo("newContact", "no one named ''"+nameContact+"'' is known yet, you're creating a new contact");
 
@@ -868,17 +878,19 @@ function hideSensibleInformation() {
     const img = document.getElementById("imageOutput");
     if (img !== null) {
         img.remove();
+        URL.revokeObjectURL(imageUrl);
+        imageUrl = null;
     }
     const textInput = document.getElementById("textInput");
     if (textInput.value.length < minCharBigMessage) {
         textInput.value = "";
     }
     if (interval !== null) {
+        clearInterval(interval);
+        interval = null;
         const timeoutOutput = document.getElementById("timeoutOutput");
         timeoutOutput.textContent = "Decrypted Message";
         textOutput.style.display = "block";
-        clearInterval(interval);
-        interval = null;
     }
 }
 
@@ -983,7 +995,7 @@ function fillFromFile() {
 }
 
 async function fillFrom(file) {
-    document.getElementById("cryptedTextInput").textContent = await file.text();
+    document.getElementById("cryptedTextInput").value = await file.text();
 }
 
 var messageSaved;
@@ -1111,3 +1123,21 @@ function authorizeDrop(id, func) {
 
 authorizeDrop("textInput", processImageFile);
 authorizeDrop("cryptedTextInput", fillFrom);
+
+document.getElementById("textInput").addEventListener("paste", async (event) => {
+    const items = event.clipboardData.items;
+
+    for (const item of items) {
+        if (item.type.startsWith("image/")) {
+            const blob = item.getAsFile();
+
+            if (!blob) continue;
+
+            const bytes = new Uint8Array(
+                await blob.arrayBuffer()
+            );
+
+            document.getElementById("textInput").value = bytesToBase16(bytes); 
+        }
+    }
+});
